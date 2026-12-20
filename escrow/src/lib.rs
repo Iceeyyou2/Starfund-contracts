@@ -2008,35 +2008,6 @@ pub struct FundingCloseSnapshot {
     pub closed_at_ledger_sequence: u32,
 }
 
-/// Admin-configurable funding parameters that may be updated atomically after init.
-///
-/// Each field is optional ΓÇö a `None` field leaves the current value unchanged.
-/// All `Some` fields are validated against the same bounds enforced by the individual
-/// parameter setters before any storage write occurs. On success a single
-/// [`FundingParametersUpdated`] event is emitted carrying the updated values.
-///
-/// Derive rationale:
-/// - `Clone`: required by event emission (event struct is consumed by `.publish`).
-/// - `Debug`: improves failure diagnostics in tests.
-/// - `PartialEq`: allows deterministic assertion of stored/read values.
-#[contracttype]
-#[derive(Clone, Debug, PartialEq)]
-pub struct FundingParameters {
-    /// Minimum per-call contribution floor. When `Some`, must be positive and strictly
-    /// lower than the current floor (same rule as [`StarfundEscrow::lower_min_contribution_floor`]).
-    pub min_contribution_floor: Option<i128>,
-    /// Maximum distinct investor addresses. When `Some`, a cap must already exist and
-    /// the new value must be strictly higher (same rule as [`StarfundEscrow::raise_max_unique_investors`]).
-    pub max_unique_investors_cap: Option<u32>,
-    /// Maximum principal per investor address. When `Some`, a cap must already exist and
-    /// the new value must be strictly higher (same rule as [`StarfundEscrow::raise_max_per_investor`]).
-    pub max_per_investor_cap: Option<i128>,
-    /// Optional funding deadline. When `Some`, a deadline must already exist, must not
-    /// have passed, must be strictly later, and must be before maturity if set
-    /// (same rule as [`StarfundEscrow::extend_funding_deadline`]).
-    pub funding_deadline: Option<u64>,
-}
-
 /// Custom option-like enum to represent the captured funding close snapshot.
 /// Models standard option semantics as a contracttype to avoid standard library
 /// blanket trait limitations in Soroban SDK testutils.
@@ -10974,24 +10945,12 @@ pub struct FundingRecordsPage {
 mod tests;
 
 #[cfg(test)]
-mod init_reentry_guard_tests {
+mod config_consistency_tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
 
-    fn sample_escrow(env: &Env) -> InvoiceEscrow {
-        InvoiceEscrow {
-            invoice_id: symbol_short!("inv"),
-            admin: Address::generate(env),
-            sme_address: Address::generate(env),
-            payer: Address::generate(env),
-            amount: 1_000,
-            funding_target: 1_000,
-            funded_amount: 0,
-            yield_bps: 0,
-            maturity: 0,
-            status: 0,
-            dispute_active: false,
-        }
+    fn with_contract<R>(env: &Env, f: impl FnOnce() -> R) -> R {
+        let contract_id = env.register(StarfundEscrow, ());
+        env.as_contract(&contract_id, f)
     }
 
     #[test]
@@ -11026,6 +10985,28 @@ mod init_reentry_guard_tests {
             }));
             assert!(result.is_err());
         });
+    }
+}
+
+#[cfg(test)]
+mod init_reentry_guard_tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    fn sample_escrow(env: &Env) -> InvoiceEscrow {
+        InvoiceEscrow {
+            invoice_id: symbol_short!("inv"),
+            admin: Address::generate(env),
+            sme_address: Address::generate(env),
+            payer: Address::generate(env),
+            amount: 1_000,
+            funding_target: 1_000,
+            funded_amount: 0,
+            yield_bps: 0,
+            maturity: 0,
+            status: 0,
+            dispute_active: false,
+        }
     }
 
     fn with_contract<R>(env: &Env, f: impl FnOnce() -> R) -> R {

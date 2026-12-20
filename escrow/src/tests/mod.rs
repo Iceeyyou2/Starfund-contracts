@@ -51,6 +51,8 @@ pub use test_utils::{
 mod dispute_release;
 mod allowlist_compaction_tests;
 mod claim_rollback_tests;
+mod token_balance_tests;
+mod yield_tiers_page_tests;
 
 // Storage XDR compatibility fixtures (issue #404).
 //
